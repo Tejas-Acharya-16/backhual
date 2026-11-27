@@ -5,8 +5,8 @@
 Tech4Bharat · GAVS 2026 · Theme: Rural FMCG and logistics · Problem 5.3: *Rural freight moves half-empty, late and at high cost.*
 Team **late smashers**: Tejas, Devansh Awasthi, Satyajeet.
 
-- **Live app (dispatcher console):** https://tejas-acharya-16.github.io/backhaul/
-- **Proof page (same trips, same no-shows, different rules):** https://tejas-acharya-16.github.io/backhaul/proof.html
+- **Live app (dispatcher console):** https://tejas-acharya-16.github.io/backhual/
+- **Proof page (same trips, same no-shows, different rules):** https://tejas-acharya-16.github.io/backhual/proof.html
 
 > **Real places, synthetic demand.** The map uses 13 real villages and towns around Kolar, Karnataka, with real road distances (OpenStreetMap + OSRM). The people, their loads and the rate card are made up for the demo. No real money moves. Results are **SIMULATED**. We have not yet measured anything with real users.
 
