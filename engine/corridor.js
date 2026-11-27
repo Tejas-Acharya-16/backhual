@@ -4,6 +4,7 @@ export const DEFAULT_CORRIDOR = {
   label: 'Synthetic demo corridor (not a real place)',
   circuity: 1.3,
   depot: 'V',
+  market: 'M',
   places: [
     { id: 'V', name: 'Village V (tempo home)', x: 0, y: 0, side: 'village' },
     { id: 'H1', name: 'Hamlet H1', x: 4, y: 3, side: 'village' },
@@ -26,6 +27,15 @@ export function placeIndex(corridor) {
 
 export function distanceMatrix(corridor) {
   const n = corridor.places.length;
+  if (corridor.roadKm) {
+    // Real road distances. Take the shortest path through the listed places (Floyd-Warshall) so the
+    // matrix obeys the triangle inequality: skipping a stop can then never make a route longer.
+    const d = corridor.roadKm.map((row) => Float64Array.from(row));
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      if (d[i][k] + d[k][j] < d[i][j]) d[i][j] = d[i][k] + d[k][j];
+    }
+    return d;
+  }
   const d = Array.from({ length: n }, () => new Float64Array(n));
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {

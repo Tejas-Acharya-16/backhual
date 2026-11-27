@@ -122,3 +122,23 @@ test('ledger: belief follows the record and a day is recorded per pledge', async
   const next = recordDay({ p1: { pledged: 1, shown: 1 } }, members, new Set(['x']));
   assert.deepEqual(next, { p1: { pledged: 2, shown: 2 }, p2: { pledged: 1, shown: 0 } });
 });
+
+test('real Kolar roads: promises hold with the reserve, books balance, no earlier promise rises (800 random days)', async () => {
+  const { KOLAR_CORRIDOR } = await import('../engine/kolar.js');
+  const { makeTrip } = await import('../harness/scenarios.js');
+  for (let seed = 5000; seed < 5800; seed++) {
+    const trip = makeTrip(seed, {}, KOLAR_CORRIDOR);
+    const ctx = makeContext({ corridor: KOLAR_CORRIDOR, anchor: trip.anchor });
+    const pol = sequentialPolicy((pid) => trip.people[pid].pTrue);
+    let st = startTrip(ctx);
+    for (const L of trip.loads) {
+      const before = new Map(st.members.map((m) => [m.id, m.quote]));
+      st = tryJoin(ctx, st, L, pol).state;
+      for (const m of st.members) if (before.has(m.id)) assert.ok(m.quote <= before.get(m.id) + 1e-9);
+    }
+    const shown = new Set(st.members.filter((m) => m.kind !== 'anchor' && trip.people[m.load.personId].showsToday).map((m) => m.id));
+    const s = settle(ctx, st, shown);
+    for (const row of s.rows) if (row.shown) assert.ok(row.pays <= row.quote + 1e-6);
+    assert.ok(Math.abs(s.rows.reduce((a, x) => a + x.pays, 0) + s.reserveRs - s.D) < 1e-6);
+  }
+});

@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Backhaul · dispatcher console</title>
+<meta name="theme-color" content="#14231c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="app/icon-192.png">
 <meta name="description" content="Fill a tempo's empty return with a price promise that holds even when a neighbour does not show up.">
 <link rel="stylesheet" href="app/style.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230b7a55%22/%3E%3Cpath d=%22M7 20h14l4-6h-6V9H7z%22 fill=%22white%22/%3E%3Ccircle cx=%2211%22 cy=%2223%22 r=%222.5%22 fill=%22white%22/%3E%3Ccircle cx=%2221%22 cy=%2223%22 r=%222.5%22 fill=%22white%22/%3E%3C/svg%3E">
@@ -16,7 +19,7 @@
   <a href="proof.html">Proof</a>
 </header>
 <main>
-  <div class="note">Demo on a <b>synthetic</b> corridor with <b>synthetic</b> people. No real money moves. Every rupee here comes from an assumed rate card you can change under Settings.</div>
+  <div class="note"><b>Real villages and real road distances</b> around Kolar, Karnataka (OpenStreetMap). The people, their loads and the rate card are <b>made up for the demo</b>. No real money moves.</div>
   <nav class="tabs" id="tabs">
     <button data-tab="trip" class="on">1 Trip</button>
     <button data-tab="roll">2 Roll call</button>
@@ -27,11 +30,9 @@
   <div id="tab-trip">
     <section class="card">
       <h2>The anchor trip</h2>
-      <p class="muted">Someone has already hired the tempo from <b>Village V</b> to <b>Market yard M</b>. Without Backhaul it comes back empty.</p>
-      <div class="row">
-        <div><label for="aName">Anchor shipper</label><input id="aName" value="Mahesh"></div>
-        <div><label for="aKg">Load (kg)</label><input id="aKg" type="number" inputmode="numeric" value="600"></div>
-      </div>
+      <p class="muted">Someone has already hired the tempo from <b>Alahalli</b> to <b>Kolar</b>, the tomato-market town. Without Backhaul it comes back empty.</p>
+      <label for="aName">Anchor shipper</label><input id="aName" value="Mahesh">
+      <label for="aKg">Load</label><div class="inline"><input id="aKg" type="number" inputmode="numeric" value="40"><select id="aUnit" class="unit"><option value="crates">crates (15 kg)</option><option value="kg">kg</option></select></div>
       <div class="row">
         <div><label for="aBy">Must reach market by</label><input id="aBy" type="time" value="09:00"></div>
         <div><label for="aStart">Tempo leaves at</label><input id="aStart" type="time" value="06:00"></div>
@@ -57,14 +58,17 @@
   <div id="tab-roll" class="hidden">
     <section class="card">
       <h2>Today's tempo</h2>
+      <div id="lmapWrap" class="hidden"><div id="lmap"></div></div>
       <div class="map" id="map"></div>
-      <div class="legend">Black: going to market. Green: coming back. Dashed: running empty.</div>
+      <div class="legend">Black: going to market. Green: coming back. Dashed: running empty. Lines are straight; distances are road km.</div>
       <div class="meters">
         <div class="meter"><div class="v" id="mRet">0%</div><div class="k">return km carrying goods</div><div class="bar"><i id="bRet" style="width:0%"></i></div></div>
         <div class="meter"><div class="v" id="mFill">0%</div><div class="k">vehicle fill (kg-km)</div><div class="bar"><i id="bFill" style="width:0%"></i></div></div>
         <div class="meter"><div class="v" id="mLoads">0</div><div class="k">loads joined</div></div>
       </div>
       <div class="promise" id="promise"></div>
+      <div class="actions"><a class="btn ghost small" id="waPlan" href="#" target="_blank" rel="noopener">Share plan on WhatsApp</a></div>
+      <p class="muted" id="corrNote"></p>
     </section>
 
     <section class="card">
@@ -77,8 +81,8 @@
         <div><label for="pFrom">From</label><select id="pFrom"></select></div>
         <div><label for="pTo">To</label><select id="pTo"></select></div>
       </div>
+      <div><label for="pKg">How much</label><div class="inline"><input id="pKg" type="number" inputmode="numeric" placeholder="e.g. 10"><select id="pUnit" class="unit" aria-label="Unit"><option value="crates">crates (15 kg)</option><option value="kg">kg</option></select><button class="mic" id="micBtn" title="Say the amount" aria-label="Say the amount">🎤</button></div></div>
       <div class="row">
-        <div><label for="pKg">Weight (kg)</label><div class="inline"><input id="pKg" type="number" inputmode="numeric" placeholder="e.g. 150"><button class="mic" id="micBtn" title="Say the weight" aria-label="Say the weight">🎤</button></div></div>
         <div><label for="pBy">Deliver by (optional)</label><input id="pBy" type="time"></div>
       </div>
       <p id="heard" class="muted"></p>
@@ -87,6 +91,7 @@
         <button class="btn ghost small" id="demoBtn">Load 4 demo pledges</button>
       </div>
       <div id="result"></div>
+      <div id="waitlist" class="hidden"></div>
     </section>
 
     <section class="card">
@@ -111,7 +116,7 @@
       <h2>Receipts</h2>
       <div id="settleSummary"></div>
       <div id="receipts"></div>
-      <div class="actions"><button class="btn" id="saveDayBtn">Save to show-up record and start a new trip</button></div>
+      <div class="actions"><a class="btn ghost" id="waReceipts" href="#" target="_blank" rel="noopener">Send receipts on WhatsApp</a><button class="btn" id="saveDayBtn">Save to show-up record and start a new trip</button></div>
     </section>
   </div>
 

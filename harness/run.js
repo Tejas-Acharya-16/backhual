@@ -26,7 +26,7 @@ function pooledRate(trips) {
 }
 
 function runPolicy(trip, pol, pooled) {
-  const ctx = makeContext({ anchor: trip.anchor });
+  const ctx = makeContext({ corridor: trip.corridor, anchor: trip.anchor });
   let st = startTrip(ctx);
   const anchorPlan = plan(ctx, []);
   const anchorD = payout(ctx, anchorPlan, 0);
@@ -69,6 +69,8 @@ function runPolicy(trip, pol, pooled) {
     D: s.D,
     anchorD,
     kinds,
+    shipperSavingRs: soloShown - paidShown,
+    reserveRs: Math.max(0, s.reserveRs),
   };
 }
 
@@ -87,6 +89,10 @@ function summarise(rows) {
     topUpShareOfPayout: mean((r) => r.topUpShare),
     tripsWhereEarlierFareRose: mean((r) => (r.earlierRose ? 1 : 0)),
     driverPayoutVsAnchorOnly: mean((r) => r.D / r.anchorD - 1),
+    driverPayoutRs: mean((r) => r.D),
+    anchorOnlyPayoutRs: mean((r) => r.anchorD),
+    shipperSavingRsPerTrip: mean((r) => r.shipperSavingRs || 0),
+    reserveRsPerTrip: mean((r) => r.reserveRs || 0),
     joinersPaidFlat: tripsWithJoiners.length ? rows.reduce((a, r) => a + (r.kinds.flat || 0), 0) / rows.reduce((a, r) => a + (r.kinds.shared || 0) + (r.kinds.flat || 0) + (r.kinds.reject || 0), 0) : 0,
     joinersRefused: rows.reduce((a, r) => a + (r.kinds.reject || 0), 0) / Math.max(1, rows.reduce((a, r) => a + (r.kinds.shared || 0) + (r.kinds.flat || 0) + (r.kinds.reject || 0), 0)),
   };
@@ -128,7 +134,7 @@ const pct = (x) => `${(100 * x).toFixed(1)}%`;
 const fx = (x) => x.toFixed(2);
 const results = {
   generated: new Date().toISOString(),
-  label: 'SIMULATED on a SYNTHETIC corridor with ASSUMED inputs. Not a measurement of any real village, app or person.',
+  label: 'SIMULATED: real Kolar villages and road distances (OpenStreetMap + OSRM), synthetic demand, ASSUMED rate card. Not a measurement of any real person, app or trip.',
   trips: N,
   seeds: `${SEED0} to ${SEED0 + N - 1}`,
   settings: DEFAULT_SETTINGS,
@@ -142,7 +148,7 @@ const results = {
 writeFileSync('app/results.json', JSON.stringify(results, null, 2));
 
 const order = ['anchor_only', 'plain', 'seq_full', 'seq_pooled', 'ours', 'oracle'];
-let md = `# RESULTS\n\n**Label: SIMULATED.** Synthetic corridor (not a real place), ASSUMED inputs, ${N} trips, seeds ${results.seeds}. Regenerate with \`npm run harness\`. Generated ${results.generated}.\n\n`;
+let md = `# RESULTS\n\n**Label: SIMULATED.** Real villages and real road distances around Kolar, Karnataka (OpenStreetMap + OSRM); synthetic demand and ASSUMED inputs; ${N} trips, seeds ${results.seeds}. Regenerate with \`npm run harness\`. Generated ${results.generated}.\n\n`;
 md += 'Every policy sees the same trips, the same pledges in the same order, and the same show-ups.\n\n';
 md += '| Policy | Loads carried per trip | Return-leg km with goods on board | Vehicle fill (kg-km / capacity-km) | Promised saving vs solo | Saving actually paid | Trips where the promise needs a top-up | Top-up needed, % of driver payout | Trips where an earlier fare rose at a join |\n|---|---|---|---|---|---|---|---|---|\n';
 for (const k of order) {

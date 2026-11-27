@@ -24,7 +24,7 @@
 <main>
   <section class="card">
     <h2>What this page shows</h2>
-    <p>Every rule below plans the same synthetic trips, receives the same pledges in the same order, and sees the same people fail to show up. The only difference is the rule. <span class="lbl">SIMULATED</span> <span class="lbl">ASSUMED INPUTS</span></p>
+    <p>Every rule below plans the same trips on <b>real roads around Kolar, Karnataka</b> (OpenStreetMap), receives the same pledges in the same order, and sees the same people fail to show up. The only difference is the rule. The pledges and people are synthetic. <span class="lbl">SIMULATED</span> <span class="lbl">REAL ROADS</span> <span class="lbl">ASSUMED RATE CARD</span></p>
     <p class="muted" id="meta"></p>
   </section>
 
@@ -43,6 +43,16 @@
   <section class="card">
     <h2>3 · How much depends on people's reliability, and on the length of their record</h2>
     <div class="wide" id="sensTable"></div>
+  </section>
+
+  <section class="card">
+    <h2>4 · Money per month for one tempo and one dispatcher</h2>
+    <p class="muted">Per-trip averages come from the simulation above (Backhaul row). The fee and the number of trips are your assumptions: change them. <span class="lbl">SIMULATED × ASSUMED</span></p>
+    <div class="row">
+      <div><label for="bDays">Tempo-days per month</label><input id="bDays" type="number" value="20"></div>
+      <div><label for="bFee">Dispatcher fee, % of the shippers' saving</label><input id="bFee" type="number" value="10"></div>
+    </div>
+    <div id="biz"></div>
   </section>
 
   <section class="card">

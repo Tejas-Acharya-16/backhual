@@ -95,3 +95,53 @@ test('dropping a load never makes the remaining plan longer (needed for the rese
     }
   }
 });
+
+test('real Kolar road network: exact planner matches brute force on 150 random instances', async () => {
+  const { KOLAR_CORRIDOR } = await import('../engine/kolar.js');
+  const ids = KOLAR_CORRIDOR.places.map((p) => p.id);
+  const rng = mulberry32(99);
+  let feasible = 0;
+  for (let t = 0; t < 150; t++) {
+    const ctx = makeContext({ corridor: KOLAR_CORRIDOR, anchor: { id: 'A', origin: 'ALA', dest: 'K', weightKg: 300 + rng() * 500, deadlineMin: 540 } });
+    const n = 1 + Math.floor(rng() * 4);
+    const loads = [];
+    for (let i = 0; i < n; i++) {
+      const o = ids[Math.floor(rng() * ids.length)];
+      let d = ids[Math.floor(rng() * ids.length)];
+      if (o === d) d = o === 'K' ? 'NAR' : 'K';
+      loads.push({ id: `L${i}`, origin: o, dest: d, weightKg: 50 + rng() * 300 });
+    }
+    // brute force with the same ctx distances
+    const got = solveRoute(ctx, loads);
+    const want = bruteForceKolar(ctx, loads);
+    if (want === Infinity) assert.equal(got, null); else { assert.ok(got); assert.ok(Math.abs(got.km - want) < 1e-6); feasible++; }
+  }
+  assert.ok(feasible > 100);
+});
+
+test('real Kolar road distances obey the triangle inequality after closure', async () => {
+  const { KOLAR_CORRIDOR } = await import('../engine/kolar.js');
+  const ctx = makeContext({ corridor: KOLAR_CORRIDOR, anchor: { id: 'A', origin: 'ALA', dest: 'K', weightKg: 500 } });
+  const n = ctx.dist.length;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) for (let k = 0; k < n; k++) assert.ok(ctx.dist[i][j] <= ctx.dist[i][k] + ctx.dist[k][j] + 1e-9);
+  assert.ok(Math.abs(ctx.dist[ctx.pidx.get('ALA')][ctx.pidx.get('K')] - 19.569) < 0.01, 'Alahalli to Kolar is 19.6 road km (OSRM)');
+});
+
+function bruteForceKolar(ctx, loads) {
+  const depot = ctx.corridor.depot;
+  const nodes = [{ place: ctx.anchor.dest, delta: -ctx.anchor.weightKg, deadline: ctx.anchor.deadlineMin ?? Infinity, pre: -1 }];
+  loads.forEach((L) => { nodes.push({ place: L.origin, delta: L.weightKg, deadline: Infinity, pre: -1 }); nodes.push({ place: L.dest, delta: -L.weightKg, deadline: L.deadlineMin ?? Infinity, pre: nodes.length - 1 }); });
+  const speed = ctx.vehicle.speedKmh / 60; const d = (a, b) => ctx.dist[ctx.pidx.get(a)][ctx.pidx.get(b)];
+  if (ctx.anchor.weightKg > ctx.vehicle.capacityKg) return Infinity;
+  let best = Infinity; const used = new Array(nodes.length).fill(false);
+  (function rec(prev, km, onboard, count) {
+    if (count === nodes.length) { const total = km + d(prev, depot); if (ctx.vehicle.startMin + total / speed + ctx.vehicle.serviceMin * nodes.length <= ctx.vehicle.endMin + 1e-9 && total < best) best = total; return; }
+    for (let i = 0; i < nodes.length; i++) {
+      if (used[i]) continue; const nd = nodes[i]; if (nd.pre >= 0 && !used[nd.pre]) continue;
+      const ob = onboard + nd.delta; if (ob > ctx.vehicle.capacityKg + 1e-9) continue;
+      const k2 = km + d(prev, nd.place); if (ctx.vehicle.startMin + k2 / speed + ctx.vehicle.serviceMin * count > nd.deadline + 1e-9) continue;
+      used[i] = true; rec(nd.place, k2, ob, count + 1); used[i] = false;
+    }
+  })(depot, 0, ctx.anchor.weightKg, 0);
+  return best;
+}

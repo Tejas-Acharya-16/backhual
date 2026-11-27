@@ -1,16 +1,16 @@
-import { makeContext, startTrip, tryJoin, settle, sequentialPolicy, PLAIN_POLICY, belief, DEFAULT_CORRIDOR } from '../engine/index.js';
+import { makeContext, startTrip, tryJoin, settle, sequentialPolicy, PLAIN_POLICY, belief, KOLAR_CORRIDOR } from '../engine/index.js';
 import { makeTrip } from '../harness/scenarios.js';
 
 const $ = (id) => document.getElementById(id);
 const rs = (x) => `₹${Math.round(x).toLocaleString('en-IN')}`;
 const pct = (x, d = 1) => `${(100 * x).toFixed(d)}%`;
-const place = (id) => DEFAULT_CORRIDOR.places.find((p) => p.id === id)?.name || id;
+const place = (id) => KOLAR_CORRIDOR.places.find((p) => p.id === id)?.name || id;
 
 function replay(seed) {
   const trip = makeTrip(seed);
   const name = (pid) => (pid === 'anchor' ? 'Anchor' : `Person ${pid.slice(1)}`);
   const run = (pol, reserve) => {
-    const ctx = makeContext({ anchor: trip.anchor });
+    const ctx = makeContext({ corridor: trip.corridor, anchor: trip.anchor });
     let st = startTrip(ctx);
     const steps = [];
     for (const L of trip.loads) {
@@ -45,7 +45,7 @@ function replay(seed) {
 
   const brokenPlain = plain.s.rows.filter((x) => x.shown && x.pays > x.quote + 0.5).length;
   const rosePlain = plain.steps.some((s) => s.quotes.some((q) => q.rose));
-  $('replay').innerHTML = `<p>Seed ${seed}. A tempo carries ${Math.round(trip.anchor.weightKg)} kg from Village V to Market yard M. Pledges arrive in this order:</p><ol>${pledgeList}</ol>
+  $('replay').innerHTML = `<p>Seed ${seed}. A tempo carries ${Math.round(trip.anchor.weightKg)} kg from ${place(trip.anchor.origin)} to ${place(trip.anchor.dest)}. Pledges arrive in this order:</p><ol>${pledgeList}</ol>
     ${stepTable(plain, 'Plain re-split (what a marketplace typically does): everyone re-shares the cost, assuming everyone shows')}
     <p class="muted">Each column is the promise after that pledge. ${rosePlain ? '↑ marks a promise that went up when someone joined. ' : ''}${brokenPlain ? `! On the day, ${brokenPlain} people who did show up are asked to pay more than they were promised.` : ''}</p>
     ${stepTable(seqAll, 'Sequential rule, but assuming everyone shows (no reserve)')}
@@ -76,6 +76,17 @@ async function main() {
     const r = s.policies[k];
     return `<tr class="${k === 'ours' ? 'ours' : ''}"><td>${s.label}</td><td>${r.short}</td><td class="num">${pct(r.promisedSaving)}</td><td class="num">${pct(r.realisedSaving)}</td><td class="num">${pct(r.tripsNeedingTopUp)}</td><td class="num">${pct(r.topUpShareOfPayout)}</td></tr>`;
   }).join('')).join('')}</tbody></table>`;
+  const biz = () => {
+    const o = P.ours; const days = Math.max(0, Number($('bDays').value) || 0); const fee = Math.min(100, Math.max(0, Number($('bFee').value) || 0)) / 100;
+    const row = (k, v, note) => `<tr><td>${k}</td><td class="num"><b>${rs(v)}</b></td><td class="muted">${note}</td></tr>`;
+    $('biz').innerHTML = `<table class="tight"><tbody>
+      ${row('Shippers keep (saving vs hiring alone, after the fee)', o.shipperSavingRsPerTrip * (1 - fee) * days, `${rs(o.shipperSavingRsPerTrip)} saved per trip on average`)}
+      ${row('Dispatcher earns', o.shipperSavingRsPerTrip * fee * days, `${Math.round(fee * 100)}% of the saving`)}
+      ${row('Driver is paid extra', (o.driverPayoutRs - o.anchorOnlyPayoutRs) * days, `${rs(o.anchorOnlyPayoutRs)} → ${rs(o.driverPayoutRs)} per day; covers the extra km and stops`)}
+      ${row('Reserve pays out', o.reserveRsPerTrip * days, `${rs(o.reserveRsPerTrip)} per trip on average; a small levy covers it`)}
+    </tbody></table><p class="muted">Not a forecast: real volumes, fares and willingness to pay must come from a pilot.</p>`;
+  };
+  $('bDays').oninput = biz; $('bFee').oninput = biz; biz();
   if (R.replaySeed !== null) replay(R.replaySeed); else $('replay').textContent = 'No replay trip was selected by the harness.';
 }
 
