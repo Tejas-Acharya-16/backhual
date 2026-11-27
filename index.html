@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backhaul · dispatcher console</title>
+<meta name="description" content="Fill a tempo's empty return with a price promise that holds even when a neighbour does not show up.">
+<link rel="stylesheet" href="app/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230b7a55%22/%3E%3Cpath d=%22M7 20h14l4-6h-6V9H7z%22 fill=%22white%22/%3E%3Ccircle cx=%2211%22 cy=%2223%22 r=%222.5%22 fill=%22white%22/%3E%3Ccircle cx=%2221%22 cy=%2223%22 r=%222.5%22 fill=%22white%22/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <span class="brand">Backhaul</span>
+  <span class="tag">Fill the empty return. Promise only what holds.</span>
+  <select id="lang" aria-label="Read-aloud language"></select>
+  <a href="proof.html">Proof</a>
+</header>
+<main>
+  <div class="note">Demo on a <b>synthetic</b> corridor with <b>synthetic</b> people. No real money moves. Every rupee here comes from an assumed rate card you can change under Settings.</div>
+  <nav class="tabs" id="tabs">
+    <button data-tab="trip" class="on">1 Trip</button>
+    <button data-tab="roll">2 Roll call</button>
+    <button data-tab="day">3 Trip day</button>
+    <button data-tab="record">4 Record</button>
+  </nav>
+
+  <div id="tab-trip">
+    <section class="card">
+      <h2>The anchor trip</h2>
+      <p class="muted">Someone has already hired the tempo from <b>Village V</b> to <b>Market yard M</b>. Without Backhaul it comes back empty.</p>
+      <div class="row">
+        <div><label for="aName">Anchor shipper</label><input id="aName" value="Mahesh"></div>
+        <div><label for="aKg">Load (kg)</label><input id="aKg" type="number" inputmode="numeric" value="600"></div>
+      </div>
+      <div class="row">
+        <div><label for="aBy">Must reach market by</label><input id="aBy" type="time" value="09:00"></div>
+        <div><label for="aStart">Tempo leaves at</label><input id="aStart" type="time" value="06:00"></div>
+      </div>
+      <details style="margin-top:12px"><summary>Settings (assumed rate card)</summary>
+        <div class="row3">
+          <div><label for="sBase">Base fee ₹</label><input id="sBase" type="number" value="250"></div>
+          <div><label for="sKm">Per km ₹</label><input id="sKm" type="number" value="16"></div>
+          <div><label for="sStop">Per stop ₹</label><input id="sStop" type="number" value="40"></div>
+        </div>
+        <div class="row3">
+          <div><label for="sCap">Capacity kg</label><input id="sCap" type="number" value="1000"></div>
+          <div><label for="sEps">Top-up risk %</label><input id="sEps" type="number" step="1" value="5"></div>
+          <div><label for="sSpeed">Speed km/h</label><input id="sSpeed" type="number" value="25"></div>
+        </div>
+        <p class="muted">Top-up risk: the chance we accept that the reserve has to pay part of someone's fare. Lower risk means a smaller promise.</p>
+      </details>
+      <div class="actions"><button class="btn" id="startBtn">Start roll call</button></div>
+      <p id="tripErr" class="warn"></p>
+    </section>
+  </div>
+
+  <div id="tab-roll" class="hidden">
+    <section class="card">
+      <h2>Today's tempo</h2>
+      <div class="map" id="map"></div>
+      <div class="legend">Black: going to market. Green: coming back. Dashed: running empty.</div>
+      <div class="meters">
+        <div class="meter"><div class="v" id="mRet">0%</div><div class="k">return km carrying goods</div><div class="bar"><i id="bRet" style="width:0%"></i></div></div>
+        <div class="meter"><div class="v" id="mFill">0%</div><div class="k">vehicle fill (kg-km)</div><div class="bar"><i id="bFill" style="width:0%"></i></div></div>
+        <div class="meter"><div class="v" id="mLoads">0</div><div class="k">loads joined</div></div>
+      </div>
+      <div class="promise" id="promise"></div>
+    </section>
+
+    <section class="card">
+      <h2>Add a pledge</h2>
+      <div class="row">
+        <div><label for="pWho">Who</label><select id="pWho"></select></div>
+        <div id="newWrap" class="hidden"><label for="pNew">New person's name</label><input id="pNew" placeholder="Name"></div>
+      </div>
+      <div class="row">
+        <div><label for="pFrom">From</label><select id="pFrom"></select></div>
+        <div><label for="pTo">To</label><select id="pTo"></select></div>
+      </div>
+      <div class="row">
+        <div><label for="pKg">Weight (kg)</label><div class="inline"><input id="pKg" type="number" inputmode="numeric" placeholder="e.g. 150"><button class="mic" id="micBtn" title="Say the weight" aria-label="Say the weight">🎤</button></div></div>
+        <div><label for="pBy">Deliver by (optional)</label><input id="pBy" type="time"></div>
+      </div>
+      <p id="heard" class="muted"></p>
+      <div class="actions">
+        <button class="btn" id="checkBtn">Check price</button>
+        <button class="btn ghost small" id="demoBtn">Load 4 demo pledges</button>
+      </div>
+      <div id="result"></div>
+    </section>
+
+    <section class="card">
+      <h2>On this trip</h2>
+      <div id="members"></div>
+      <h3>Plan</h3>
+      <ol class="stops" id="stops"></ol>
+    </section>
+  </div>
+
+  <div id="tab-day" class="hidden">
+    <section class="card">
+      <h2>Trip day: who showed up?</h2>
+      <p class="muted">Untick anyone who did not come. The anchor always travels.</p>
+      <div id="showList"></div>
+      <div class="actions">
+        <button class="btn" id="settleBtn">Settle the day</button>
+        <button class="btn ghost small" id="randomBtn">Random day from records</button>
+      </div>
+    </section>
+    <section class="card hidden" id="settleCard">
+      <h2>Receipts</h2>
+      <div id="settleSummary"></div>
+      <div id="receipts"></div>
+      <div class="actions"><button class="btn" id="saveDayBtn">Save to show-up record and start a new trip</button></div>
+    </section>
+  </div>
+
+  <div id="tab-record" class="hidden">
+    <section class="card">
+      <h2>Show-up record</h2>
+      <p class="muted">Each person's record of pledges kept. It sets how much can be promised on future trips. Newcomers start at 50%.</p>
+      <div id="ledger"></div>
+      <div class="actions"><button class="btn ghost small" id="resetBtn">Reset demo data</button></div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>

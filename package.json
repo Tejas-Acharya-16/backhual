@@ -1,0 +1,13 @@
+{
+  "name": "backhaul",
+  "version": "0.1.0",
+  "description": "Voice-first return-load dispatch for rural freight: a price promise that holds when a neighbour does not show up.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "harness": "node harness/run.js",
+    "serve": "python3 -m http.server 8080"
+  },
+  "license": "MIT"
+}

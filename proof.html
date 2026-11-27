@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backhaul · proof</title>
+<link rel="stylesheet" href="app/style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%230b7a55%22/%3E%3Cpath d=%22M7 20h14l4-6h-6V9H7z%22 fill=%22white%22/%3E%3Ccircle cx=%2211%22 cy=%2223%22 r=%222.5%22 fill=%22white%22/%3E%3Ccircle cx=%2221%22 cy=%2223%22 r=%222.5%22 fill=%22white%22/%3E%3C/svg%3E">
+<style>
+  .wide { overflow-x: auto; }
+  .wide table { min-width: 100%; }
+  table.tight th, table.tight td { padding: 6px 4px; font-size: 13px; }
+  tr.ours td { background: var(--accent-soft); font-weight: 600; }
+  td.bad { color: var(--warn); font-weight: 700; }
+  .lbl { display:inline-block; font-size:11px; font-weight:800; letter-spacing:.4px; padding:2px 7px; border-radius:6px; background:#ece6d8; color:#5c4a1a; }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="brand">Backhaul</span>
+  <span class="tag">Proof: same trips, same no-shows, different rules.</span>
+  <a href="index.html">Console</a>
+</header>
+<main>
+  <section class="card">
+    <h2>What this page shows</h2>
+    <p>Every rule below plans the same synthetic trips, receives the same pledges in the same order, and sees the same people fail to show up. The only difference is the rule. <span class="lbl">SIMULATED</span> <span class="lbl">ASSUMED INPUTS</span></p>
+    <p class="muted" id="meta"></p>
+  </section>
+
+  <section class="card">
+    <h2>1 · One trip, replayed live in your browser</h2>
+    <p class="muted">The engine runs here on your device; nothing is precomputed for this part.</p>
+    <div id="replay"></div>
+  </section>
+
+  <section class="card">
+    <h2>2 · Over all trips</h2>
+    <div class="wide" id="mainTable"></div>
+    <div id="readout"></div>
+  </section>
+
+  <section class="card">
+    <h2>3 · How much depends on people's reliability, and on the length of their record</h2>
+    <div class="wide" id="sensTable"></div>
+  </section>
+
+  <section class="card">
+    <h2>What is reused and what is ours</h2>
+    <p><b>Reused (cited):</b> the rule that an earlier customer's cost never rises when someone new joins comes from published ride-sharing cost-sharing research (sequential individual rationality; proportional online cost sharing). Guaranteed shared fares exist in ride-hailing. Village-entrepreneur aggregation exists in agriculture programmes. See <a href="https://github.com/Tejas-Acharya-16/backhaul/blob/main/CITATIONS.md">CITATIONS.md</a>.</p>
+    <p><b>Ours:</b> a promise computed from each person's own show-up record that holds under no-shows, with a reserve that pays any gap; an exact planner for both legs of a rural tempo day; spoken quotes and receipts for people who do not read; and this replay harness.</p>
+    <p><b>Not claimed:</b> a new mechanism, real-world savings, or any measurement of a real village. Those need a field pilot.</p>
+  </section>
+</main>
+<script type="module" src="app/proof.js"></script>
+</body>
+</html>
