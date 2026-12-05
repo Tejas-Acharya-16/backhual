@@ -6,7 +6,7 @@
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
-    "harness": "node harness/run.js",
+    "harness": "node harness/run.js && node harness/guarantee.js",
     "serve": "python3 -m http.server 8080"
   },
   "license": "MIT"

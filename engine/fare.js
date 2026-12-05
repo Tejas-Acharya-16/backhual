@@ -11,8 +11,18 @@ import { plan, payout, soloFare, anchorFare } from './model.js';
 // Quote (ours): Q is the (1 - epsilon) quantile of the realised pool ratio over every pattern of who
 // shows up, weighted by each person's own show-up belief. On the day, if the realised ratio is above
 // Q, a reserve pays the difference, so nobody pays above their quote.
+//
+// Show-up pledge (ours): each joiner posts a refundable pledge of kappa x (1 - belief) x solo fare.
+// It is returned if they show up and kept by the reserve if they do not. Reliable people post little;
+// the pledge is how a good record replaces cash. The anchor hired the whole tempo and posts none.
 
 const TOL = 1e-9;
+
+/** Refundable show-up pledge for one joiner: kappa x (1 - belief) x solo fare. */
+export function tokenFor(ctx, solo, beliefValue) {
+  const b = Math.min(1, Math.max(0, beliefValue));
+  return (ctx.token?.kappa ?? 0) * (1 - b) * solo;
+}
 
 function joiners(state) {
   return state.members.filter((m) => m.kind !== 'anchor');
@@ -83,7 +93,7 @@ export function tryJoin(ctx, state, load, policy) {
     return { decision: 'reject', reason: 'Does not fit: capacity, a deadline or the day length would break', solo, quote: null, state, earlierRose: false };
   }
   const anchorSolo = state.members[0].solo;
-  const member = { id: load.id, load, solo };
+  const member = { id: load.id, load, solo, token: tokenFor(ctx, solo, policy.belief(load.personId)) };
 
   if (policy.rule === 'plain') {
     // Marketplace-style re-split: everyone pays solo x D/S of the full group, assuming all show.
@@ -139,13 +149,17 @@ export function settle(ctx, state, shownIds, { reserve = true } = {}) {
   const needsTopUp = r > state.Q + TOL;
   const rows = state.members.map((m) => {
     const shown = m.kind === 'anchor' || shownIds.has(m.id);
-    if (!shown) return { id: m.id, kind: m.kind, shown, solo: m.solo, quote: m.quote, pays: 0, topUp: 0 };
-    if (m.kind === 'flat') return { id: m.id, kind: m.kind, shown, solo: m.solo, quote: m.quote, pays: m.flatRs, topUp: 0 };
+    const token = m.kind === 'anchor' ? 0 : m.token || 0;
+    const pledge = { token, refund: shown ? token : 0, forfeit: shown ? 0 : token };
+    if (!shown) return { id: m.id, kind: m.kind, shown, solo: m.solo, quote: m.quote, pays: 0, topUp: 0, ...pledge };
+    if (m.kind === 'flat') return { id: m.id, kind: m.kind, shown, solo: m.solo, quote: m.quote, pays: m.flatRs, topUp: 0, ...pledge };
     const owed = m.solo * Math.max(0, r);
     const pays = reserve ? Math.min(owed, m.quote) : owed;
-    return { id: m.id, kind: m.kind, shown, solo: m.solo, quote: m.quote, pays, topUp: owed - pays };
+    return { id: m.id, kind: m.kind, shown, solo: m.solo, quote: m.quote, pays, topUp: owed - pays, ...pledge };
   });
   const paid = rows.reduce((a, x) => a + x.pays, 0);
+  const forfeitRs = rows.reduce((a, x) => a + x.forfeit, 0);
+  const topUpRs = Math.max(0, D - paid);
   return {
     route,
     D,
@@ -153,6 +167,9 @@ export function settle(ctx, state, shownIds, { reserve = true } = {}) {
     Q: state.Q,
     needsTopUp,
     reserveRs: D - paid, // top-up paid by the reserve (0 if none; negative would mean a surplus)
+    forfeitRs, // pledges kept by the reserve because those people did not show
+    refundRs: rows.reduce((a, x) => a + x.refund, 0), // pledges handed back to people who showed
+    reserveNetRs: forfeitRs - topUpRs, // what this trip adds to the reserve
     topUpNeededRs: rows.reduce((a, x) => a + Math.max(0, x.solo * Math.max(0, r) - x.quote) * (x.kind !== 'flat' && x.shown ? 1 : 0), 0),
     rows,
   };

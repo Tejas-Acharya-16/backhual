@@ -20,6 +20,7 @@
 </header>
 <main>
   <div class="note"><b>Real villages and real road distances</b> around Kolar, Karnataka (OpenStreetMap). The people, their loads and the rate card are <b>made up for the demo</b>. No real money moves.</div>
+  <div id="story" class="story hidden"><div id="storyText"></div><div class="actions"><button class="btn small" id="storyNext">Next ▶</button><button class="btn ghost small hidden" id="storySay">🔊 Read a receipt aloud</button><button class="btn ghost small" id="storyEnd">Exit story</button></div></div>
   <nav class="tabs" id="tabs">
     <button data-tab="trip" class="on">1 Trip</button>
     <button data-tab="roll">2 Roll call</button>
@@ -29,6 +30,11 @@
 
   <div id="tab-trip">
     <section class="card">
+      <h2>See it in 60 seconds</h2>
+      <p class="muted">A guided evening-to-morning story: pledges, two people who do not come, and what each person ends up paying. Uses made-up people.</p>
+      <div class="actions"><button class="btn" id="storyBtn">▶ Play the story</button></div>
+    </section>
+    <section class="card">
       <h2>The anchor trip</h2>
       <p class="muted">Someone has already hired the tempo from <b>Alahalli</b> to <b>Kolar</b>, the tomato-market town. Without Backhaul it comes back empty.</p>
       <label for="aName">Anchor shipper</label><input id="aName" value="Mahesh">
@@ -37,18 +43,20 @@
         <div><label for="aBy">Must reach market by</label><input id="aBy" type="time" value="09:00"></div>
         <div><label for="aStart">Tempo leaves at</label><input id="aStart" type="time" value="06:00"></div>
       </div>
-      <details style="margin-top:12px"><summary>Settings (assumed rate card)</summary>
+      <details style="margin-top:12px"><summary>Settings (rate card, guarantee dial, show-up pledge)</summary>
         <div class="row3">
-          <div><label for="sBase">Base fee ₹</label><input id="sBase" type="number" value="250"></div>
+          <div><label for="sBase">Base fee ₹</label><input id="sBase" type="number" value="230"></div>
           <div><label for="sKm">Per km ₹</label><input id="sKm" type="number" value="16"></div>
           <div><label for="sStop">Per stop ₹</label><input id="sStop" type="number" value="40"></div>
         </div>
         <div class="row3">
           <div><label for="sCap">Capacity kg</label><input id="sCap" type="number" value="1000"></div>
-          <div><label for="sEps">Top-up risk %</label><input id="sEps" type="number" step="1" value="5"></div>
           <div><label for="sSpeed">Speed km/h</label><input id="sSpeed" type="number" value="25"></div>
+          <div><label for="sKappa">Show-up pledge</label><select id="sKappa"><option value="0">Off</option><option value="0.25" selected>Light</option><option value="0.5">Firm</option></select></div>
         </div>
-        <p class="muted">Top-up risk: the chance we accept that the reserve has to pay part of someone's fare. Lower risk means a smaller promise.</p>
+        <label for="sEps">Guarantee dial: how bold a promise to print</label>
+        <select id="sEps"><option value="5">Cautious (reserve tops up in about 5% of trips)</option><option value="15">Balanced (about 15%)</option><option value="25" selected>Bold (about 25%)</option><option value="35">Boldest (about 35%)</option></select>
+        <p class="muted" id="dialNote">Whoever shows up pays at most their promise at every setting. A bolder dial prints a lower ceiling and the reserve pays more often. Base fee: Porter lists a Tata Ace in Bangalore from ₹230 (approx.). Per km and per stop are assumed.</p>
       </details>
       <div class="actions"><button class="btn" id="startBtn">Start roll call</button></div>
       <p id="tripErr" class="warn"></p>
@@ -69,6 +77,15 @@
       <div class="promise" id="promise"></div>
       <div class="actions"><a class="btn ghost small" id="waPlan" href="#" target="_blank" rel="noopener">Share plan on WhatsApp</a></div>
       <p class="muted" id="corrNote"></p>
+    </section>
+
+    <section class="card">
+      <h2>Tomorrow's price board</h2>
+      <p class="muted">What the next person would be promised for 10 crates (150 kg), right now, for each village. Once someone confirms, their ceiling never goes up, and it falls as more neighbours join. A reliable record earns a lower ceiling straight away.</p>
+      <label for="boardRec">For someone who…</label>
+      <select id="boardRec"><option value="0.5">is new (no record)</option><option value="0.75">has kept about 3 in 4</option><option value="0.9" selected>has kept about 9 in 10</option></select>
+      <div class="actions"><button class="btn small" id="boardBtn">Show the prices</button><button class="btn ghost small hidden" id="boardSay">🔊 Read aloud</button><a class="btn ghost small hidden" id="boardWa" href="#" target="_blank" rel="noopener">Share on WhatsApp</a></div>
+      <div id="board"></div>
     </section>
 
     <section class="card">
@@ -105,7 +122,7 @@
   <div id="tab-day" class="hidden">
     <section class="card">
       <h2>Trip day: who showed up?</h2>
-      <p class="muted">Untick anyone who did not come. The anchor always travels.</p>
+      <p class="muted">Untick anyone who did not come. The anchor always travels. A pledge is handed back to everyone who came and kept by the reserve for everyone who did not.</p>
       <div id="showList"></div>
       <div class="actions">
         <button class="btn" id="settleBtn">Settle the day</button>
@@ -123,7 +140,7 @@
   <div id="tab-record" class="hidden">
     <section class="card">
       <h2>Show-up record</h2>
-      <p class="muted">Each person's record of pledges kept. It sets how much can be promised on future trips. Newcomers start at 50%.</p>
+      <p class="muted">Each person's record of pledges kept. It sets how much can be promised on future trips and how large a show-up pledge they post: a good record replaces cash. Newcomers start at 50%.</p>
       <div id="ledger"></div>
       <div class="actions"><button class="btn ghost small" id="resetBtn">Reset demo data</button></div>
     </section>

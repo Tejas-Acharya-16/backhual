@@ -46,7 +46,12 @@
   </section>
 
   <section class="card">
-    <h2>4 · Money per month for one tempo and one dispatcher</h2>
+    <h2>4 · The guarantee dial and the show-up pledge (new)</h2>
+    <div id="dialSec">Loading…</div>
+  </section>
+
+  <section class="card">
+    <h2>5 · Money per month for one tempo and one dispatcher</h2>
     <p class="muted">Per-trip averages come from the simulation above (Backhaul row). The fee and the number of trips are your assumptions: change them. <span class="lbl">SIMULATED × ASSUMED</span></p>
     <div class="row">
       <div><label for="bDays">Tempo-days per month</label><input id="bDays" type="number" value="20"></div>
@@ -56,10 +61,21 @@
   </section>
 
   <section class="card">
+    <h2>6 · If it spread across Kolar (a sensitivity, not a forecast)</h2>
+    <p class="muted">Press reports say around 1,500 vehicles enter and leave the Kolar APMC daily in season (<span class="lbl">CITED, search excerpt, may count both directions</span> FreshPlaza, see CITATIONS.md). Not all are tempos, empty on the way back, or on a corridor a dispatcher covers: that share is <span class="lbl">ASSUMED</span>, so change it. Per-trip money is <span class="lbl">SIMULATED</span> on synthetic demand.</p>
+    <div class="row3">
+      <div><label for="mVeh">Vehicles a day</label><input id="mVeh" type="number" value="1500"></div>
+      <div><label for="mShare">Share served, %</label><input id="mShare" type="number" value="5"></div>
+      <div><label for="mFee">Fee, % of saving</label><input id="mFee" type="number" value="10"></div>
+    </div>
+    <div id="mOut"></div>
+  </section>
+
+  <section class="card">
     <h2>What is reused and what is ours</h2>
     <p><b>Reused (cited):</b> the rule that an earlier customer's cost never rises when someone new joins comes from published ride-sharing cost-sharing research (sequential individual rationality; proportional online cost sharing). Guaranteed shared fares exist in ride-hailing. Village-entrepreneur aggregation exists in agriculture programmes. See <a href="https://github.com/Tejas-Acharya-16/backhual/blob/main/CITATIONS.md">CITATIONS.md</a>.</p>
-    <p><b>Ours:</b> a promise computed from each person's own show-up record that holds under no-shows, with a reserve that pays any gap; an exact planner for both legs of a rural tempo day; spoken quotes and receipts for people who do not read; and this replay harness.</p>
-    <p><b>Not claimed:</b> a new mechanism, real-world savings, or any measurement of a real village. Those need a field pilot.</p>
+    <p><b>Ours:</b> a promise computed from each person's own show-up record that holds under no-shows, with a reserve that pays any gap; a guarantee dial that prices how bold that promise is and shows what the reserve pays for it; a refundable show-up pledge sized by record (reliability replaces cash); an exact planner for both legs of a rural tempo day; spoken quotes and receipts in English, Hindi and Kannada; and this replay harness.</p>
+    <p><b>Not claimed:</b> a new mechanism class, real-world savings, that people will post a pledge or that a pledge changes who shows up, or any measurement of a real village. Those need a field pilot. Hindi and Kannada lines need a native-speaker review.</p>
   </section>
 </main>
 <script type="module" src="app/proof.js"></script>

@@ -41,9 +41,11 @@ function runPolicy(trip, pol, pooled) {
     : (pid) => trip.people[pid].pTrue;
   const policy = pol.kind === 'plain' ? PLAIN_POLICY : sequentialPolicy(beliefFn);
   let earlierRose = false; const kinds = { shared: 0, flat: 0, reject: 0 };
+  let joinQ = 0; let joinSolo = 0; let firstHeard = null;
   for (const L of trip.loads) {
     const r = tryJoin(ctx, st, L, policy);
     kinds[r.decision]++;
+    if (r.decision !== 'reject') { joinQ += r.quote; joinSolo += r.solo; if (firstHeard === null) firstHeard = 1 - r.quote / r.solo; }
     if (r.earlierRose) earlierRose = true;
     st = r.state;
   }
@@ -59,6 +61,9 @@ function runPolicy(trip, pol, pooled) {
     admitted: committed.length - 1,
     carried: shown.size,
     promisedSaving: 1 - quoteAll / soloAll,
+    heardSaving: joinSolo > 0 ? 1 - joinQ / joinSolo : null,
+    firstHeard,
+    finalJoinerSaving: joinSolo > 0 ? 1 - committed.filter((m) => m.kind !== 'anchor').reduce((a, m) => a + m.quote, 0) / joinSolo : null,
     realisedSaving: 1 - paidShown / soloShown,
     needsTopUp: s.needsTopUp,
     topUpShare: s.topUpNeededRs / s.D,
@@ -78,12 +83,16 @@ function summarise(rows) {
   const n = rows.length;
   const mean = (f) => rows.reduce((a, r) => a + f(r), 0) / n;
   const tripsWithJoiners = rows.filter((r) => r.admitted > 0);
+  const nn = (f) => { const v = rows.map(f).filter((x) => x !== null && x !== undefined); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
   return {
     trips: n,
     loadsCarriedPerTrip: mean((r) => r.carried),
     returnLegLoadedKmShare: mean((r) => r.returnLoaded),
     vehicleUtilisation: mean((r) => r.utilisation),
     promisedSaving: mean((r) => r.promisedSaving),
+    heardSaving: nn((r) => r.heardSaving),
+    firstHeardSaving: nn((r) => r.firstHeard),
+    finalJoinerSaving: nn((r) => r.finalJoinerSaving),
     realisedSaving: mean((r) => r.realisedSaving),
     tripsNeedingTopUp: mean((r) => (r.needsTopUp ? 1 : 0)),
     topUpShareOfPayout: mean((r) => r.topUpShare),
@@ -150,15 +159,15 @@ writeFileSync('app/results.json', JSON.stringify(results, null, 2));
 const order = ['anchor_only', 'plain', 'seq_full', 'seq_pooled', 'ours', 'oracle'];
 let md = `# RESULTS\n\n**Label: SIMULATED.** Real villages and real road distances around Kolar, Karnataka (OpenStreetMap + OSRM); synthetic demand and ASSUMED inputs; ${N} trips, seeds ${results.seeds}. Regenerate with \`npm run harness\`. Generated ${results.generated}.\n\n`;
 md += 'Every policy sees the same trips, the same pledges in the same order, and the same show-ups.\n\n';
-md += '| Policy | Loads carried per trip | Return-leg km with goods on board | Vehicle fill (kg-km / capacity-km) | Promised saving vs solo | Saving actually paid | Trips where the promise needs a top-up | Top-up needed, % of driver payout | Trips where an earlier fare rose at a join |\n|---|---|---|---|---|---|---|---|---|\n';
+md += '| Policy | Loads carried per trip | Return-leg km with goods on board | Vehicle fill (kg-km / capacity-km) | Ceiling heard when joining (joiners) | Final ceiling after the last pledge (everyone, incl. anchor) | Saving actually paid | Trips where the promise needs a top-up | Top-up needed, % of driver payout | Trips where an earlier fare rose at a join |\n|---|---|---|---|---|---|---|---|---|---|\n';
 for (const k of order) {
   const r = main.perPolicy[k];
-  md += `| ${r.name} | ${fx(r.loadsCarriedPerTrip)} | ${pct(r.returnLegLoadedKmShare)} | ${pct(r.vehicleUtilisation)} | ${pct(r.promisedSaving)} | ${pct(r.realisedSaving)} | ${pct(r.tripsNeedingTopUp)} | ${pct(r.topUpShareOfPayout)} | ${pct(r.tripsWhereEarlierFareRose)} |\n`;
+  md += `| ${r.name} | ${fx(r.loadsCarriedPerTrip)} | ${pct(r.returnLegLoadedKmShare)} | ${pct(r.vehicleUtilisation)} | ${r.heardSaving === null ? 'n/a' : pct(r.heardSaving)} | ${pct(r.promisedSaving)} | ${pct(r.realisedSaving)} | ${pct(r.tripsNeedingTopUp)} | ${pct(r.topUpShareOfPayout)} | ${pct(r.tripsWhereEarlierFareRose)} |\n`;
 }
-md += `\nHow to read it:\n\n- "Promise needs a top-up": on the day, the shared fare came out above what was promised. Without a reserve (rows 2 and 3) that promise is simply broken. With a reserve (rows 4 to 6) the reserve pays the difference, and the "top-up needed" column is what the reserve costs.\n- Backhaul targets a top-up in at most ${pct(DEFAULT_SETTINGS.epsilon)} of trips. Its show-up beliefs come from a short record (2 to 9 past pledges), so the realised rate can differ from the target; the table shows what actually happened.\n- The pooled rate used in row 4 is ${main.pooled.toFixed(3)} (average of everyone's record).\n- Driver payout is ${pct(main.perPolicy.ours.driverPayoutVsAnchorOnly)} above the anchor-only day under Backhaul (extra km and stops are paid).\n- Under Backhaul, ${pct(main.perPolicy.ours.joinersPaidFlat)} of pledges paid a flat add-on and ${pct(main.perPolicy.ours.joinersRefused)} were told "not on this trip".\n\n## Sensitivity: how reliable people are, and how long their record is\n\n| Setting | Policy | Promised saving | Saving actually paid | Trips needing a top-up | Top-up, % of payout |\n|---|---|---|---|---|---|\n`;
+md += `\nHow to read it:\n\n- "Ceiling heard when joining" is what each joiner is told at the moment they pledge; the "final ceiling" is what the quotes have fallen to after the last pledge (the first joiner of an empty tempo usually hears the solo fare, and the ceiling only falls from there). "Saving actually paid" is against solo fare, for people who showed.\n- "Promise needs a top-up": on the day, the shared fare came out above what was promised. Without a reserve (rows 2 and 3) that promise is simply broken. With a reserve (rows 4 to 6) the reserve pays the difference, and the "top-up needed" column is what the reserve costs.\n- Backhaul targets a top-up in at most ${pct(DEFAULT_SETTINGS.epsilon)} of trips. Its show-up beliefs come from a short record (2 to 9 past pledges), so the realised rate can differ from the target; the table shows what actually happened.\n- The pooled rate used in row 4 is ${main.pooled.toFixed(3)} (average of everyone's record).\n- Driver payout is ${pct(main.perPolicy.ours.driverPayoutVsAnchorOnly)} above the anchor-only day under Backhaul (extra km and stops are paid).\n- Under Backhaul, ${pct(main.perPolicy.ours.joinersPaidFlat)} of pledges paid a flat add-on and ${pct(main.perPolicy.ours.joinersRefused)} were told "not on this trip".\n\n## Sensitivity: how reliable people are, and how long their record is\n\n| Setting | Policy | Ceiling heard when joining | Final ceiling (everyone) | Saving actually paid | Trips needing a top-up | Top-up, % of payout |\n|---|---|---|---|---|---|---|\n`;
 for (const s of sens) for (const k of ['seq_full', 'ours', 'oracle']) {
   const r = s.perPolicy[k];
-  md += `| ${s.label} | ${r.name} | ${pct(r.promisedSaving)} | ${pct(r.realisedSaving)} | ${pct(r.tripsNeedingTopUp)} | ${pct(r.topUpShareOfPayout)} |\n`;
+  md += `| ${s.label} | ${r.name} | ${r.heardSaving === null ? 'n/a' : pct(r.heardSaving)} | ${pct(r.promisedSaving)} | ${pct(r.realisedSaving)} | ${pct(r.tripsNeedingTopUp)} | ${pct(r.topUpShareOfPayout)} |\n`;
 }
 md += `\n## Assumptions (all ASSUMED)\n\n${Object.entries(SCENARIO_ASSUMPTIONS).map(([k, v]) => `- ${k}: ${v}`).join('\n')}\n- Rate card and vehicle: ${JSON.stringify(DEFAULT_SETTINGS.rate)}, ${JSON.stringify(DEFAULT_SETTINGS.vehicle)}\n\nReplay trip for the proof page: seed ${replaySeed}. Runtime ${results.runtimeSec.toFixed(1)} s.\n`;
 writeFileSync('RESULTS.md', md);

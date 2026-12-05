@@ -82,3 +82,7 @@ select.unit { width: auto; flex: 0 0 auto; padding: 11px 6px; }
 td.nowrap { white-space: nowrap; }
 a.btn { text-decoration: none; display: inline-block; text-align: center; }
 #waitlist { margin-top: 14px; }
+
+.story { position: sticky; top: 52px; z-index: 4; background: #fff8e1; border: 2px solid #e0b43c; border-radius: 12px; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.4; max-height: 46vh; overflow-y: auto; }
+.story .actions { margin-top: 8px; }
+#board table td { padding: 6px; }

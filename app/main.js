@@ -39,7 +39,7 @@ const S = {
   people: load('bh.people', structuredClone(DEMO_PEOPLE)),
   ledger: load('bh.ledger', structuredClone(DEMO_LEDGER)),
   waitlist: load('bh.waitlist', []),
-  ctx: null, trip: null, pending: null, nextId: 1, shown: null, settlement: null, lastQuotes: new Map(),
+  ctx: null, trip: null, pending: null, nextId: 1, shown: null, settlement: null, lastQuotes: new Map(), firstQuotes: new Map(), G: null, story: null, boardOn: false,
 };
 
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { t.style.display = 'none'; }, 4200); }
@@ -63,6 +63,7 @@ function settingsFromForm() {
     vehicle: { capacityKg: n('sCap'), speedKmh: n('sSpeed'), startMin: toMin($('aStart').value) },
     rate: { baseRs: n('sBase'), perKmRs: n('sKm'), stopFeeRs: n('sStop') },
     epsilon: Math.min(0.5, Math.max(0.001, n('sEps') / 100)),
+    token: { kappa: Math.max(0, n('sKappa')) },
   };
 }
 
@@ -75,7 +76,7 @@ function startRollCall(silent) {
     if (!plan(S.ctx, [])) throw new Error('The anchor trip itself does not fit: check capacity, start time and deadline.');
     S.trip = startTrip(S.ctx);
   } catch (e) { $('tripErr').textContent = e.message; return; }
-  S.pending = null; S.shown = null; S.settlement = null; S.lastQuotes = new Map();
+  S.pending = null; S.shown = null; S.settlement = null; S.lastQuotes = new Map(); S.firstQuotes = new Map();
   $('result').innerHTML = '';
   if (!silent) showTab('roll');
 }
@@ -93,13 +94,13 @@ function renderRoll() {
   $('mFill').textContent = pct(route.utilisation); $('bFill').style.width = pct(route.utilisation);
   $('mLoads').textContent = String(joinerLoads().length);
   const anchor = S.trip.members[0];
-  $('promise').innerHTML = `Shared rate now: everyone in the pool pays <b>at most ${pct(S.trip.Q)}</b> of their solo fare.<small>${esc(S.ctx.anchor.name)} (anchor) was paying ${rs(anchor.solo)} for the whole tempo; now at most ${rs(anchor.quote)}. This promise holds even if someone does not show up: a reserve pays any gap.</small>`;
+  $('promise').innerHTML = `Shared rate now: everyone in the pool pays <b>at most ${pct(S.trip.Q)}</b> of their solo fare.<small>${esc(S.ctx.anchor.name)} (anchor) was paying ${rs(anchor.solo)} for the whole tempo; now at most ${rs(anchor.quote)}. This promise holds even if someone does not show up: a reserve pays any gap. Each joiner posts a refundable show-up pledge (reliable people post little); it is kept by the reserve if they do not come.</small>`;
 
-  $('members').innerHTML = `<table><thead><tr><th>Who</th><th>Load</th><th class="num">Solo</th><th class="num">Pays at most</th></tr></thead><tbody>${S.trip.members.map((m) => {
+  $('members').innerHTML = `<table><thead><tr><th>Who</th><th>Load</th><th class="num">Solo</th><th class="num">Pays at most</th><th class="num">Pledge</th></tr></thead><tbody>${S.trip.members.map((m) => {
     const was = S.lastQuotes.get(m.id);
     const fell = was !== undefined && was > m.quote + 0.5;
     const L = m.load;
-    return `<tr><td>${esc(memberName(m))}<br><span class="badge ${m.kind}">${m.kind === 'anchor' ? 'anchor' : m.kind === 'flat' ? 'flat add-on' : 'shared'}</span></td><td>${Math.round(L.weightKg)} kg<br><span class="muted">${esc(shortName(L.origin))} → ${esc(shortName(L.dest))}</span></td><td class="num">${rs(m.solo)}</td><td class="num">${fell ? `<span class="was">${rs(was)}</span>` : ''}<b>${rs(m.quote)}</b></td></tr>`;
+    return `<tr><td>${esc(memberName(m))}<br><span class="badge ${m.kind}">${m.kind === 'anchor' ? 'anchor' : m.kind === 'flat' ? 'flat add-on' : 'shared'}</span></td><td>${Math.round(L.weightKg)} kg<br><span class="muted">${esc(shortName(L.origin))} → ${esc(shortName(L.dest))}</span></td><td class="num">${rs(m.solo)}</td><td class="num">${fell ? `<span class="was">${rs(was)}</span>` : ''}<b>${rs(m.quote)}</b></td><td class="num">${m.kind === 'anchor' || !(m.token > 0.5) ? '<span class="muted">·</span>' : rs(m.token)}</td></tr>`;
   }).join('')}</tbody></table>`;
 
   $('stops').innerHTML = route.stops.map((s) => {
@@ -113,6 +114,7 @@ function renderRoll() {
   }), `<option value="__new">+ New person</option>`];
   const cur = $('pWho').value; $('pWho').innerHTML = opts.join(''); if (cur) $('pWho').value = cur;
   renderWaitlist();
+  if (S.boardOn && S.trip) renderBoard();
 }
 
 function renderWaitlist() {
@@ -161,7 +163,8 @@ function check(loadObj) {
   try { L = loadObj || readPledge(); } catch (e) { toast(e.message); return; }
   const res = tryJoin(S.ctx, S.trip, L, policy());
   const exp = res.decision === 'shared' ? expectedFare(S.ctx, res.state, L.id, beliefOf) : res.quote;
-  S.pending = { load: L, res, exp };
+  const added = res.state.members.find((m) => m.id === L.id);
+  S.pending = { load: L, res, exp, token: res.decision === 'reject' ? 0 : added?.token || 0 };
   renderResult();
   renderRoll();
   $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -169,7 +172,7 @@ function check(loadObj) {
 
 function pendingSpeech() {
   const { load: L, res } = S.pending;
-  const v = { name: personName(L.personId), kg: Math.round(L.weightKg), from: shortName(L.origin), to: shortName(L.dest), solo: res.solo, quote: res.quote ?? 0 };
+  const v = { name: personName(L.personId), kg: Math.round(L.weightKg), from: shortName(L.origin), to: shortName(L.dest), solo: res.solo, quote: res.quote ?? 0, token: S.pending.token };
   return SAY[S.lang][res.decision](v);
 }
 
@@ -181,11 +184,11 @@ function renderResult() {
   const title = res.decision === 'shared' ? 'Joins the shared pool' : res.decision === 'flat' ? 'Joins with a flat add-on' : 'Not on this trip';
   const body = res.decision === 'reject'
     ? `<p>${esc(res.reason)}.</p>`
-    : `<div class="kv"><span>Hiring the tempo alone</span><span>${rs(res.solo)}</span><span>Promise: pays at most</span><span class="big">${rs(res.quote)}</span><span class="muted">Likely fare (forecast)</span><span class="muted">${rs(exp)}</span></div><p class="muted">${esc(res.reason)}.</p>`;
+    : `<div class="kv"><span>Hiring the tempo alone</span><span>${rs(res.solo)}</span><span>Promise: pays at most</span><span class="big">${rs(res.quote)}</span><span class="muted">Likely fare (forecast)</span><span class="muted">${rs(exp)}</span>${S.pending.token > 0.5 ? `<span>Show-up pledge (back in full when you come)</span><span><b>${rs(S.pending.token)}</b></span>` : ''}</div><p class="muted">${esc(res.reason)}.</p>`;
   $('result').innerHTML = `<div class="result ${res.decision}"><span class="badge ${res.decision}">${title}</span>
     <p style="margin:8px 0 0"><b>${esc(personName(L.personId))}</b>: ${Math.round(L.weightKg)} kg, ${esc(shortName(L.origin))} → ${esc(shortName(L.dest))}</p>
     ${body}
-    <p class="muted">Show-up record: kept ${e.shown} of ${e.pledged} pledges · belief ${pct(b)}</p>
+    <p class="muted">Show-up record: kept ${e.shown} of ${e.pledged} pledges · belief ${pct(b)}${S.pending.token > 0.5 ? ` · pledge = ${pct(1 - b)} of the pledge strength × solo fare: a better record means a smaller pledge` : ''}</p>
     <div class="actions">
       <button class="btn ghost small" id="sayBtn">🔊 Read aloud</button>
       ${res.decision === 'reject' ? '<button class="btn small" id="waitBtn">Put on the next trip\'s list</button>' : '<button class="btn small" id="confirmBtn">They said yes: confirm</button>'}
@@ -203,6 +206,7 @@ function renderResult() {
 
 function confirmPending() {
   S.lastQuotes = new Map(S.trip.members.map((m) => [m.id, m.quote]));
+  S.firstQuotes.set(S.pending.load.id, S.pending.res.quote);
   S.trip = S.pending.res.state;
   const L = S.pending.load;
   if (L.fromWaitlist !== undefined) { S.waitlist.splice(L.fromWaitlist, 1); save('bh.waitlist', S.waitlist); }
@@ -212,16 +216,16 @@ function confirmPending() {
   toast(`${personName(L.personId)} is on the trip. Earlier promises did not go up.`);
 }
 
-function loadDemo() {
+function loadDemo(silent) {
   if (!S.trip) startRollCall(true);
   for (const d of DEMO_PLEDGES) {
     if (S.trip.members.length - 1 >= MAX_JOINERS) break;
     const L = { id: `L${S.nextId++}`, personId: d.who, origin: d.from, dest: d.to, weightKg: d.kg, deadlineMin: toMin(d.by) };
     const res = tryJoin(S.ctx, S.trip, L, policy());
-    if (res.decision !== 'reject') { S.lastQuotes = new Map(S.trip.members.map((m) => [m.id, m.quote])); S.trip = res.state; }
+    if (res.decision !== 'reject') { S.lastQuotes = new Map(S.trip.members.map((m) => [m.id, m.quote])); S.firstQuotes.set(L.id, res.quote); S.trip = res.state; }
   }
   S.pending = null; renderResult(); renderRoll();
-  toast('Four demo pledges checked and confirmed. Now add one yourself, or go to Trip day.');
+  if (!silent) toast('Four demo pledges checked and confirmed. Now add one yourself, or go to Trip day.');
 }
 
 function planText() {
@@ -246,7 +250,8 @@ function randomDay() {
 }
 
 function receiptText(row, m) {
-  return `Backhaul receipt. ${memberName(m)}: solo fare ${rs(row.solo)}, promised at most ${rs(row.quote)}, you pay ${rs(row.pays)}.${row.topUp > 0.5 ? ` The reserve paid ${rs(row.topUp)} for you.` : ''}`;
+  if (!row.shown) return `Backhaul receipt. ${memberName(m)}: did not come.${row.forfeit > 0.5 ? ` Pledge of ${rs(row.forfeit)} kept by the reserve.` : ''}`;
+  return `Backhaul receipt. ${memberName(m)}: solo fare ${rs(row.solo)}, promised at most ${rs(row.quote)}, you pay ${rs(row.pays)}.${row.topUp > 0.5 ? ` The reserve paid ${rs(row.topUp)} for you.` : ''}${row.refund > 0.5 ? ` Pledge of ${rs(row.refund)} returned.` : ''}`;
 }
 
 function doSettle() {
@@ -256,20 +261,20 @@ function doSettle() {
   const noShows = S.trip.members.filter((m) => m.kind !== 'anchor' && !S.shown.has(m.id)).map(memberName);
   $('settleCard').classList.remove('hidden');
   $('settleSummary').innerHTML = `<div class="promise">Promised: at most <b>${pct(s.Q)}</b> of solo. On the day: <b>${pct(Math.max(0, s.r))}</b>.
-    <small>${noShows.length ? `Did not show: ${noShows.map(esc).join(', ')}. ` : 'Everyone showed. '}${s.needsTopUp ? `The reserve pays <b>${rs(s.reserveRs)}</b> so nobody pays above their promise.` : 'No top-up needed: everyone pays at or below their promise.'} Driver is paid ${rs(s.D)} for ${s.route.km.toFixed(1)} road km.</small></div>`;
+    <small>${noShows.length ? `Did not show: ${noShows.map(esc).join(', ')}. ` : 'Everyone showed. '}${s.needsTopUp ? `The reserve pays <b>${rs(s.reserveRs)}</b> so nobody pays above their promise.` : 'No top-up needed: everyone pays at or below their promise.'} Driver is paid ${rs(s.D)} for ${s.route.km.toFixed(1)} road km.<br>Pledges: ${rs(s.refundRs)} handed back${s.forfeitRs > 0.5 ? `, <b>${rs(s.forfeitRs)}</b> kept by the reserve` : ''}. Reserve on this trip: <b>${s.reserveNetRs >= 0 ? '+' : '−'}${rs(Math.abs(s.reserveNetRs))}</b> (${rs(s.forfeitRs)} in, ${rs(Math.max(0, s.reserveRs))} out).</small></div>`;
   $('receipts').innerHTML = `<table><thead><tr><th>Who</th><th class="num">Solo</th><th class="num">Promised</th><th class="num">Pays</th><th></th></tr></thead><tbody>${s.rows.map((row, i) => {
     const m = S.trip.members[i];
-    if (!row.shown) return `<tr><td>${esc(memberName(m))}</td><td colspan="4" class="muted">did not show · pays nothing · record updated</td></tr>`;
-    const over = row.topUp > 0.5 ? `<span class="muted">reserve paid ${rs(row.topUp)}</span>` : '';
-    return `<tr><td>${esc(memberName(m))}</td><td class="num">${rs(row.solo)}</td><td class="num">${rs(row.quote)}</td><td class="num"><b>${rs(row.pays)}</b><br>${over}</td><td class="nowrap"><button class="btn ghost small" data-say="${i}" aria-label="Read receipt aloud">🔊</button> <a class="btn ghost small" href="sms:?body=${encodeURIComponent(receiptText(row, m))}" aria-label="Send receipt by SMS">SMS</a></td></tr>`;
+    if (!row.shown) return `<tr><td>${esc(memberName(m))}</td><td colspan="4" class="muted">did not show · pays nothing${row.forfeit > 0.5 ? ` · pledge ${rs(row.forfeit)} kept` : ''}</td></tr>`;
+    const over = row.topUp > 0.5 ? `<span class="muted">reserve paid ${rs(row.topUp)}</span><br>` : '';
+    return `<tr><td>${esc(memberName(m))}</td><td class="num">${rs(row.solo)}</td><td class="num">${rs(row.quote)}</td><td class="num"><b>${rs(row.pays)}</b><br>${over}${row.refund > 0.5 ? `<span class="muted">pledge ${rs(row.refund)} back</span>` : ''}</td><td class="nowrap"><button class="btn ghost small" data-say="${i}" aria-label="Read receipt aloud">🔊</button> <a class="btn ghost small" href="sms:?body=${encodeURIComponent(receiptText(row, m))}" aria-label="Send receipt by SMS">SMS</a></td></tr>`;
   }).join('')}</tbody></table>`;
   for (const b of $('receipts').querySelectorAll('button[data-say]')) {
     b.onclick = () => {
       const i = Number(b.dataset.say); const row = s.rows[i]; const m = S.trip.members[i];
-      sayOut(SAY[S.lang].receipt({ name: memberName(m), solo: row.solo, quote: row.quote, pays: row.pays, topUp: row.topUp }));
+      sayOut(SAY[S.lang].receipt({ name: memberName(m), solo: row.solo, quote: row.quote, pays: row.pays, topUp: row.topUp, refund: row.refund }));
     };
   }
-  const all = s.rows.map((row, i) => (row.shown ? receiptText(row, S.trip.members[i]) : `${memberName(S.trip.members[i])}: did not show.`)).join('\n');
+  const all = s.rows.map((row, i) => receiptText(row, S.trip.members[i])).join('\n');
   $('waReceipts').href = `https://wa.me/?text=${encodeURIComponent(all)}`;
   $('settleCard').scrollIntoView({ behavior: 'smooth' });
 }
@@ -284,12 +289,110 @@ function saveDay() {
   showTab('record');
 }
 
+const kappaNow = () => S.ctx?.token?.kappa ?? DEFAULT_SETTINGS.token.kappa;
+
 function renderLedger() {
   const rows = Object.entries(S.people).map(([id, p]) => {
     const e = S.ledger[id] || { pledged: 0, shown: 0 };
-    return `<tr><td>${esc(p.name)}</td><td class="num">${e.pledged}</td><td class="num">${e.shown}</td><td class="num"><b>${pct(belief(e, DEFAULT_SETTINGS.prior))}</b></td></tr>`;
+    return `<tr><td>${esc(p.name)}</td><td class="num">${e.pledged}</td><td class="num">${e.shown}</td><td class="num"><b>${pct(belief(e, DEFAULT_SETTINGS.prior))}</b></td><td class="num">${pct(kappaNow() * (1 - belief(e, DEFAULT_SETTINGS.prior)))}</td></tr>`;
   }).join('');
-  $('ledger').innerHTML = `<table><thead><tr><th>Person</th><th class="num">Pledged</th><th class="num">Showed</th><th class="num">Belief</th></tr></thead><tbody>${rows}</tbody></table><p class="muted">Belief = (showed + 1) ÷ (pledged + 2). People listed are synthetic demo data.</p>`;
+  $('ledger').innerHTML = `<table><thead><tr><th>Person</th><th class="num">Pledged</th><th class="num">Showed</th><th class="num">Belief</th><th class="num">Pledge, share of fare</th></tr></thead><tbody>${rows}</tbody></table><p class="muted">Belief = (showed + 1) ÷ (pledged + 2). Pledge share = pledge strength × (1 − belief): reliability replaces cash. People listed are synthetic demo data.</p>`;
+}
+
+// ---- Guarantee dial note: the numbers come from the simulation file app/guarantee.json ----
+function renderDialNote() {
+  if (!S.G) return;
+  const eps = Number($('sEps').value) / 100;
+  const r = S.G.dial.find((x) => Math.abs(x.eps - eps) < 1e-9);
+  if (!r) return;
+  $('dialNote').innerHTML = `At this setting, in the simulation: the printed ceiling is about <b>${pct(r.promised)}</b> off the solo fare, and the reserve tops up in about ${pct(r.topUpTrips)} of trips (${rs(r.outflow)} a trip, ${pct(r.outflowShare)} of driver payout). Whoever shows up pays at most their promise at every setting. Applies from the next "Start roll call". <b>SIMULATED</b>, see Proof.`;
+}
+
+// ---- Tomorrow's price board: what a newcomer would be promised right now, per village ----
+const BOARD_KG = 150; // 10 crates
+function boardCells() {
+  const pol = sequentialPolicy(() => Number($('boardRec').value));
+  const M = CORRIDOR.market;
+  return CORRIDOR.places.filter((p) => p.side === 'village').map((p) => {
+    const cell = (origin, dest) => {
+      try {
+        const r = tryJoin(S.ctx, S.trip, { id: `B-${origin}-${dest}`, personId: '__board', origin, dest, weightKg: BOARD_KG }, pol);
+        return r.decision === 'reject' ? null : { quote: r.quote, solo: r.solo };
+      } catch { return null; }
+    };
+    return { id: p.id, name: shortName(p.id), out: cell(p.id, M), back: cell(M, p.id) };
+  });
+}
+function boardText() {
+  const rows = S.boardRows || boardCells();
+  const list = (key) => rows.filter((r) => r[key]).map((r) => `${r.name} ${rs(r[key].quote)}`).join(', ') || 'none';
+  return `Tomorrow's tempo, ${shortName(CORRIDOR.depot)} to Kolar. Price ceiling for 10 crates (${BOARD_KG} kg), the most you will pay. To Kolar: ${list('out')}. From Kolar: ${list('back')}.`;
+}
+function renderBoard() {
+  if (!S.trip) { $('board').innerHTML = '<p class="muted">Start a trip first.</p>'; return; }
+  S.boardOn = true;
+  S.boardRows = boardCells();
+  const c = (x) => (x ? `<b>≤ ${rs(x.quote)}</b><br><span class="muted">${rs(x.quote / (BOARD_KG / CRATE_KG))} a crate · alone ${rs(x.solo)}</span>` : '<span class="muted">not on this trip</span>');
+  $('board').innerHTML = `<table><thead><tr><th>Village</th><th class="num">To Kolar</th><th class="num">From Kolar</th></tr></thead><tbody>${S.boardRows.map((r) => `<tr><td>${esc(r.name)}</td><td class="num">${c(r.out)}</td><td class="num">${c(r.back)}</td></tr>`).join('')}</tbody></table><p class="muted">10 crates = ${BOARD_KG} kg, for someone whose record gives a ${pct(Number($('boardRec').value))} show-up belief. "Not on this trip" means it does not fit, or it would raise a promise already given. If the ceiling equals "alone", nobody else has pledged yet: it falls as the tempo fills and never rises. A forecast: the promise starts when someone confirms.</p>`;
+  $('boardSay').classList.remove('hidden'); $('boardWa').classList.remove('hidden');
+  $('boardWa').href = `https://wa.me/?text=${encodeURIComponent(boardText())}`;
+}
+function boardSpeech() {
+  const cheapest = (S.boardRows || []).filter((r) => r.out).sort((a, b) => a.out.quote - b.out.quote).slice(0, 3);
+  return cheapest.map((r) => SAY[S.lang].board({ place: r.name, quote: r.out.quote })).join(' ');
+}
+
+// ---- The 60-second story: evening quotes, two people do not come, what everyone pays ----
+function storyReset() {
+  S.people = structuredClone(DEMO_PEOPLE); S.ledger = structuredClone(DEMO_LEDGER); S.waitlist = [];
+  const set = (id, v) => { $(id).value = String(v); };
+  set('aName', 'Mahesh'); set('aKg', 40); set('aUnit', 'crates'); set('aBy', '09:00'); set('aStart', '06:00');
+  set('sBase', 230); set('sKm', 16); set('sStop', 40); set('sCap', 1000); set('sSpeed', 25); set('sEps', 25); set('sKappa', 0.25);
+  startRollCall(true);
+}
+function assumeAllShow() {
+  const pol = sequentialPolicy(() => 1);
+  let st = startTrip(S.ctx);
+  for (const m of S.trip.members.filter((x) => x.kind !== 'anchor')) st = tryJoin(S.ctx, st, m.load, pol).state;
+  return { st, s: settle(S.ctx, st, S.shown, { reserve: false }) };
+}
+function endStory() { S.story = null; $('story').classList.add('hidden'); }
+function storyStep(i) {
+  S.story = i;
+  $('story').classList.remove('hidden'); $('storySay').classList.add('hidden');
+  $('storyNext').textContent = i >= 3 ? 'Done' : 'Next ▶';
+  const text = $('storyText');
+  if (i === 0) {
+    storyReset(); showTab('trip');
+    text.innerHTML = '<b>1 of 4 · Evening before.</b> Mahesh has hired a tempo from Alahalli to Kolar with 40 crates. Left alone it drives back empty. Tap Next: four neighbours pledge loads for the way.';
+  } else if (i === 1) {
+    loadDemo(true); showTab('roll');
+    const lines = S.trip.members.filter((m) => m.kind !== 'anchor').map((m) => {
+      const first = S.firstQuotes.get(m.id);
+      return `${esc(memberName(m))}: heard at most ${rs(first)}, holds at most ${rs(m.quote)}${m.token > 0.5 ? `, pledge ${rs(m.token)}` : ''}`;
+    });
+    const a = S.trip.members[0];
+    text.innerHTML = `<b>2 of 4 · Four pledges.</b> ${esc(memberName(a))} paid ${rs(a.solo)} for the whole tempo; now at most ${rs(a.quote)}. Nobody's ceiling went up when the next person joined: ${lines.join(' · ')}. A good record means a small pledge; a poor one means a bigger one.`;
+  } else if (i === 2) {
+    const js = S.trip.members.filter((m) => m.kind !== 'anchor');
+    S.shown = new Set(js.filter((m) => !['ramesh', 'iqbal'].includes(m.load.personId)).map((m) => m.id));
+    showTab('day');
+    text.innerHTML = '<b>3 of 4 · Morning.</b> Ramesh and Iqbal do not come (unticked below). The others are at the roadside. Tap Next to settle the day.';
+  } else {
+    doSettle();
+    const s = S.settlement;
+    const { st, s: s2 } = assumeAllShow();
+    const paid = s.rows.map((row, k) => ({ row, m: S.trip.members[k] })).filter((x) => x.row.shown && x.m.kind !== 'anchor');
+    const cmp = paid.map(({ row, m }) => {
+      const promised = st.members.find((x) => x.id === m.id).quote; const asked = s2.rows.find((x) => x.id === m.id).pays;
+      return asked > promised + 0.5 ? `${esc(memberName(m))}: promised ${rs(promised)}, then asked ${rs(asked)}` : null;
+    }).filter(Boolean);
+    text.innerHTML = `<b>4 of 4 · Settled.</b> Real rate ${pct(Math.max(0, s.r))} against a promise of ${pct(s.Q)}. ${s.needsTopUp ? `The reserve pays ${rs(s.reserveRs)}; ` : 'No top-up needed; '}${rs(s.forfeitRs)} of pledges were kept from the two who did not come. ${paid.map(({ row, m }) => `${esc(memberName(m))} pays ${rs(row.pays)} (promised at most ${rs(row.quote)})`).join(', ')}.${cmp.length ? `<br>A rule that assumes everyone shows would have promised less and then asked more: ${cmp.join('; ')}.` : ''}`;
+    if (paid.length) {
+      $('storySay').classList.remove('hidden');
+      $('storySay').onclick = () => { const { row, m } = paid[0]; sayOut(SAY[S.lang].receipt({ name: memberName(m), solo: row.solo, quote: row.quote, pays: row.pays, topUp: row.topUp, refund: row.refund })); };
+    }
+  }
 }
 
 function init() {
@@ -299,8 +402,16 @@ function init() {
   for (const b of $('tabs').querySelectorAll('button')) b.onclick = () => showTab(b.dataset.tab);
   $('startBtn').onclick = () => startRollCall(false);
   $('checkBtn').onclick = () => check();
-  $('demoBtn').onclick = loadDemo;
+  $('demoBtn').onclick = () => loadDemo(false);
   $('settleBtn').onclick = doSettle;
+  $('storyBtn').onclick = () => storyStep(0);
+  $('storyNext').onclick = () => (S.story >= 3 ? endStory() : storyStep(S.story + 1));
+  $('storyEnd').onclick = endStory;
+  $('boardBtn').onclick = renderBoard;
+  $('boardRec').onchange = () => { if (S.boardOn) renderBoard(); };
+  $('boardSay').onclick = () => sayOut(boardSpeech());
+  $('sEps').onchange = renderDialNote;
+  fetch('app/guarantee.json').then((r) => r.json()).then((j) => { S.G = j; renderDialNote(); }).catch(() => {});
   $('randomBtn').onclick = randomDay;
   $('saveDayBtn').onclick = saveDay;
   $('waPlan').onclick = (e) => { if (!S.trip) { e.preventDefault(); return; } $('waPlan').href = `https://wa.me/?text=${encodeURIComponent(planText())}`; };
