@@ -188,7 +188,7 @@ function renderResult() {
   $('result').innerHTML = `<div class="result ${res.decision}"><span class="badge ${res.decision}">${title}</span>
     <p style="margin:8px 0 0"><b>${esc(personName(L.personId))}</b>: ${Math.round(L.weightKg)} kg, ${esc(shortName(L.origin))} → ${esc(shortName(L.dest))}</p>
     ${body}
-    <p class="muted">Show-up record: kept ${e.shown} of ${e.pledged} pledges · belief ${pct(b)}${S.pending.token > 0.5 ? ` · pledge = ${pct(1 - b)} of the pledge strength × solo fare: a better record means a smaller pledge` : ''}</p>
+    <p class="muted">Show-up record: kept ${e.shown} of ${e.pledged} pledges · belief ${pct(b)}${S.pending.token > 0.5 ? ' · the pledge shrinks as the record improves' : ''}</p>
     <div class="actions">
       <button class="btn ghost small" id="sayBtn">🔊 Read aloud</button>
       ${res.decision === 'reject' ? '<button class="btn small" id="waitBtn">Put on the next trip\'s list</button>' : '<button class="btn small" id="confirmBtn">They said yes: confirm</button>'}
@@ -305,7 +305,7 @@ function renderDialNote() {
   const eps = Number($('sEps').value) / 100;
   const r = S.G.dial.find((x) => Math.abs(x.eps - eps) < 1e-9);
   if (!r) return;
-  $('dialNote').innerHTML = `At this setting, in the simulation: the printed ceiling is about <b>${pct(r.promised)}</b> off the solo fare, and the reserve tops up in about ${pct(r.topUpTrips)} of trips (${rs(r.outflow)} a trip, ${pct(r.outflowShare)} of driver payout). Whoever shows up pays at most their promise at every setting. Applies from the next "Start roll call". <b>SIMULATED</b>, see Proof.`;
+  $('dialNote').innerHTML = `At this setting, in the simulation: a joiner hears a ceiling of about <b>${pct(r.heard)}</b> off the solo fare when they pledge, falling to about <b>${pct(r.promised)}</b> once the tempo fills, and the reserve tops up in about ${pct(r.topUpTrips)} of trips (${rs(r.outflow)} a trip, ${pct(r.outflowShare)} of driver payout). Whoever shows up pays at most their promise at every setting. Applies from the next "Start roll call". <b>SIMULATED</b>, see Proof.`;
 }
 
 // ---- Tomorrow's price board: what a newcomer would be promised right now, per village ----
