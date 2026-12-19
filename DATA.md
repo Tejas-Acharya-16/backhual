@@ -8,7 +8,7 @@
 | Crate weight 15 kg | Press reports on Kolar APMC (CITATIONS.md) | CITED |
 | Test-only corridor (`engine/corridor.js`, 10 places, straight-line x 1.3) | Written by the team; used only in some tests | SYNTHETIC |
 | Speed 25 km/h, 10 min per stop, day 06:00 to 18:00, capacity 1,000 kg | Team choice | ASSUMED |
-| Rate card: ₹250 base + ₹16 per km, ₹40 per extra stop; a load's solo fare scales from 60% to 100% of a hire with its weight | Team choice, editable in the app | ASSUMED |
+| Rate card: ₹230 base (Porter's Bangalore Tata Ace starting fare, which includes 1 km; see CITATIONS.md) + ₹16 per km and ₹40 per extra stop (both team choices); a load's solo fare scales from 60% to 100% of a hire with its weight | Base: Porter page. Per-km and stop fee: team choice, editable in the app | Base CITED-APPROX; per-km and stop fee ASSUMED |
 | People, names and show-up records in the console | Written by the team (`app/main.js`) | SYNTHETIC |
 | Trips, pledges, reliabilities (95% or 55%) and records in the harness | Generated from fixed seeds (`harness/scenarios.js`) | SYNTHETIC |
 
